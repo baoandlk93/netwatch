@@ -8,7 +8,7 @@ import {
   SearchOutlined,
   WarningFilled
 } from '@ant-design/icons';
-import { api, dt, int, relTime, useApi } from '../util.js';
+import { api, dt, int, relTime, useAdmin, useApi } from '../util.js';
 import { Card, Err, PageHead, StatCard } from '../components.jsx';
 
 const SEV = {
@@ -19,6 +19,7 @@ const SEV = {
 
 export default function Alerts({ host, flows, onChanged }) {
   const { message } = AntApp.useApp();
+  const admin = useAdmin();
   const [all, setAll] = useState(false);
   const [sevFilter, setSevFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -83,7 +84,7 @@ export default function Alerts({ host, flows, onChanged }) {
         refreshing={refreshing}
         onRefresh={reload}
         extra={
-          counts.open > 0 && (
+          admin && counts.open > 0 && (
             <Popconfirm
               title={`Đánh dấu tất cả ${counts.open} cảnh báo là đã xử lý?`}
               okText="Xác nhận"
@@ -249,7 +250,7 @@ export default function Alerts({ host, flows, onChanged }) {
                     )}
                     {r.acked ? (
                       <Tag icon={<CheckOutlined />} color="default" style={{ margin: 0 }}>Đã xử lý</Tag>
-                    ) : (
+                    ) : admin && (
                       <Button size="small" type="primary" ghost onClick={() => ack(r.id)}>
                         Đã xử lý
                       </Button>

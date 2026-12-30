@@ -18,7 +18,7 @@ export const isPrivate = ip => PRIV.some(c => inCidr(ip, c)) || /^(f[cd]|fe[89ab
 // eventtime của FortiOS có thể là giây, ms, µs hoặc ns
 export function eventMs(o) {
   const e = o.eventtime;
-  if (/^\d{10,19}$/.test(e || '')) return Math.floor(Number(e) / 10 ** (e.length - 13));
+  if (/^\d{10,19}$/.test(e || '')) return Number(e.slice(0, 13).padEnd(13, '0'));
   if (o.date && o.time) { const tz = /^[+-]\d{4}$/.test(o.tz || '') ? o.tz.slice(0, 3) + ':' + o.tz.slice(3) : ''; const t = Date.parse(`${o.date}T${o.time}${tz}`); if (!isNaN(t)) return t; }
   return null;
 }

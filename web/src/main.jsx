@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App as AntApp, Button, ConfigProvider, Segmented, Tooltip, theme } from 'antd';
+import { App as AntApp, Button, ConfigProvider, Dropdown, Segmented, Tooltip, theme } from 'antd';
 import vi from 'antd/locale/vi_VN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/vi';
@@ -16,11 +16,13 @@ import {
   NodeIndexOutlined,
   SettingOutlined,
   StopOutlined,
-  SunOutlined
+  SunOutlined,
+  TeamOutlined,
+  UserOutlined
 } from '@ant-design/icons';
 import '@xyflow/react/dist/style.css';
 import './style.css';
-import { useApi, useStream, useStreamStatus } from './util.js';
+import { api, AuthCtx, useAdmin, RANGE_MS, useApi, useStream, useStreamStatus } from './util.js';
 import { Err, PageSkeleton } from './components.jsx';
 import Overview from './pages/Overview.jsx';
 import Topology from './pages/Topology.jsx';
@@ -29,6 +31,8 @@ import Logs from './pages/Logs.jsx';
 import Hosts from './pages/Hosts.jsx';
 import Alerts from './pages/Alerts.jsx';
 import System from './pages/System.jsx';
+import Accounts from './pages/Accounts.jsx';
+import Login, { PasswordModal } from './pages/Login.jsx';
 import Sites from './pages/Sites.jsx';
 import Blocks from './pages/Blocks.jsx';
 import BlockModal from './components/BlockModal.jsx';
@@ -53,7 +57,8 @@ const PAGES = [
   { key: 'may', label: 'Máy trong mạng', icon: <DesktopOutlined /> },
   { key: 'chan', label: 'Chặn truy cập', icon: <StopOutlined /> },
   { key: 'canh-bao', label: 'Cảnh báo', icon: <BellOutlined /> },
-  { key: 'he-thong', label: 'Hệ thống', icon: <SettingOutlined /> }
+  { key: 'he-thong', label: 'Hệ thống', icon: <SettingOutlined /> },
+  { key: 'tai-khoan', label: 'Tài khoản', icon: <TeamOutlined />, admin: true }
 ];
 
 const RANGE_PAGES = new Set(['tong-quan', 'so-do', 'luong', 'may', 'trang-web']);
@@ -80,7 +85,11 @@ function applySchemeMeta(stored, resolvedDark) {
   document.documentElement.dataset.theme = resolvedDark ? 'dark' : 'light';
 }
 
-function Shell({ dark, toggleTheme }) {
+function Shell({ dark, toggleTheme, user }) {
+  const admin = useAdmin();
+  const pages = PAGES.filter(p => admin || !p.admin);
+  const [pwOpen, setPwOpen] = useState(false);
+  const logout = async () => { try { await api('logout', { method: 'POST' }); } finally { location.reload(); } };
   const { notification } = AntApp.useApp();
   const { data: meta, error, loading, reload: reloadMeta } = useApi('meta');
   const al = useApi('alerts', 20000);
@@ -90,6 +99,7 @@ function Shell({ dark, toggleTheme }) {
   const [range, setRange] = useState('24h');
   const [ip, setIp] = useState(null);
   const [init, setInit] = useState({ k: 0 });
+  const [siteInit, setSiteInit] = useState({ k: 0 });
   const [blockText, setBlockText] = useState(null);
   const [blockVersion, setBlockVersion] = useState(0);
 
@@ -112,7 +122,7 @@ function Shell({ dark, toggleTheme }) {
   });
 
   const openAlertCount = al.data?.length || 0;
-  const activePage = PAGES.find(p => p.key === page) || PAGES[0];
+  const activePage = pages.find(p => p.key === page) || pages[0];
 
   useEffect(() => {
     const prefix = openAlertCount ? `(${openAlertCount}) ` : '';
@@ -126,11 +136,19 @@ function Shell({ dark, toggleTheme }) {
 
   const openFlows = v => {
     setIp(null);
-    setInit(p => ({ v, k: p.k + 1 }));
+    // Mở nhật ký đúng khoảng thời gian đang xem, để số liệu khớp với thống kê vừa bấm
+    setInit(p => ({ v: { from: Date.now() - RANGE_MS[range], ...v }, k: p.k + 1 }));
     go('nhat-ky');
   };
 
-  const shared = { range, meta, go, host: setIp, flows: openFlows, block: setBlockText, blockVersion, dark };
+  // v: { ip } xem các trang web của một máy, { q } tìm một trang web
+  const openSites = v => {
+    setIp(null);
+    setSiteInit(p => ({ v, k: p.k + 1 }));
+    go('trang-web');
+  };
+
+  const shared = { range, meta, go, host: setIp, flows: openFlows, sites: openSites, block: setBlockText, blockVersion, dark };
 
   return (
     <>
@@ -163,7 +181,7 @@ function Shell({ dark, toggleTheme }) {
 
           <nav className="primary-nav" aria-label="Điều hướng chính">
             <ul className="nav-list">
-              {PAGES.map(item => {
+              {pages.map(item => {
                 const isCurrent = activePage.key === item.key;
                 return (
                   <li key={item.key}>
@@ -174,6 +192,7 @@ function Shell({ dark, toggleTheme }) {
                       onClick={e => {
                         e.preventDefault();
                         if (item.key === 'nhat-ky') setInit(x => ({ k: x.k + 1 }));
+                        if (item.key === 'trang-web') setSiteInit(x => ({ k: x.k + 1 }));
                         go(item.key);
                       }}
                     >
@@ -217,6 +236,22 @@ function Shell({ dark, toggleTheme }) {
                 aria-label={dark ? 'Chuyển sang giao diện sáng' : 'Chuyển sang giao diện tối'}
               />
             </Tooltip>
+
+            {!meta?.demo && (
+              <Dropdown
+                trigger={['click']}
+                menu={{
+                  items: [
+                    { key: 'who', disabled: true, label: `${user.full || user.name} (${admin ? 'quản trị' : 'chỉ xem'})` },
+                    { key: 'pw', label: 'Đổi mật khẩu' },
+                    { key: 'out', label: 'Đăng xuất' }
+                  ],
+                  onClick: ({ key }) => key === 'pw' ? setPwOpen(true) : key === 'out' && logout()
+                }}
+              >
+                <Button size="small" icon={<UserOutlined />} aria-label={`Tài khoản ${user.name}`}>{user.name}</Button>
+              </Dropdown>
+            )}
           </div>
         </div>
       </header>
@@ -231,13 +266,15 @@ function Shell({ dark, toggleTheme }) {
         ) : activePage.key === 'nhat-ky' ? (
           <Logs key={init.k} {...shared} init={init.v} />
         ) : activePage.key === 'trang-web' ? (
-          <Sites {...shared} />
+          <Sites key={'s' + siteInit.k} {...shared} init={siteInit.v} />
         ) : activePage.key === 'chan' ? (
           <Blocks {...shared} />
         ) : activePage.key === 'may' ? (
           <Hosts {...shared} />
         ) : activePage.key === 'canh-bao' ? (
           <Alerts {...shared} onChanged={al.reload} />
+        ) : activePage.key === 'tai-khoan' ? (
+          <Accounts me={user} />
         ) : activePage.key === 'he-thong' ? (
           <System {...shared} />
         ) : (
@@ -245,6 +282,7 @@ function Shell({ dark, toggleTheme }) {
         )}
       </main>
 
+      <PasswordModal open={pwOpen} close={() => setPwOpen(false)} />
       <BlockModal text={blockText} close={() => setBlockText(null)} onDone={() => setBlockVersion(v => v + 1)} />
 
       {meta && (
@@ -257,6 +295,13 @@ function Shell({ dark, toggleTheme }) {
       )}
     </>
   );
+}
+
+function Gate(props) {
+  const { data, error, reload } = useApi('auth');
+  if (!data) return error ? <main className="page-main"><Err e={error} onRetry={reload} /></main> : null;
+  if (!data.user) return <Login info={data} />;
+  return <AuthCtx.Provider value={data.user}><Shell {...props} user={data.user} /></AuthCtx.Provider>;
 }
 
 function Root() {
@@ -310,7 +355,7 @@ function Root() {
       }}
     >
       <AntApp>
-        <Shell dark={dark} toggleTheme={toggleTheme} />
+        <Gate dark={dark} toggleTheme={toggleTheme} />
       </AntApp>
     </ConfigProvider>
   );

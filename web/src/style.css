@@ -981,6 +981,30 @@ button.bar-row:hover {
   font-size: 0.72rem;
 }
 
+/* Bảng cuộn ngang thì phần giải thích vẫn nằm gọn trong màn hình */
+.flow-expand {
+  position: sticky;
+  left: 0.5rem;
+  max-width: min(100%, calc(100vw - 7rem));
+}
+
+.flow-expand-item .v {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.flow-expand-item.wide,
+.flow-story {
+  grid-column: 1 / -1;
+}
+
+.flow-story {
+  margin: 0;
+  max-width: 85ch;
+  font-size: 0.9rem;
+  line-height: 1.55;
+}
+
 /* System SNMP gauge cards */
 .device-card {
   padding: 0.85rem 1rem;

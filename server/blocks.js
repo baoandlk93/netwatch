@@ -80,7 +80,7 @@ export function startFeed(db, { host, port, allow }, log) {
   return () => { stopped = true; srv.close(); };
 }
 
-export function blockRoutes(app, db, { cfg, demo, log }) {
+export function blockRoutes(app, db, { cfg, demo, log, audit }) {
   const bk = cfg.blocking || {}, enabled = !demo && bk.enabled !== false, protect = bk.protect || [], DAY = 864e5;
   const stat = k => { const r = db.prepare('SELECT v FROM stat WHERE k=?').get(k); return r ? JSON.parse(r.v) : null; };
   // Kết nối 24 giờ qua gộp theo đối tác, giữ 30 giây vì quét nhiều dòng
@@ -103,11 +103,11 @@ export function blockRoutes(app, db, { cfg, demo, log }) {
   }));
   app.post('/api/blocks', async (q, r) => {
     const note = String(q.body?.note || '').trim().slice(0, 200), bad = [], now = Date.now(), types = new Set(); let n = 0;
-    const ins = db.prepare(`INSERT INTO blocks(type,value,lo,hi,note,enabled,ts,updated_ts) VALUES(?,?,?,?,?,1,?,?)
+    const ins = db.prepare(`INSERT INTO blocks(type,value,lo,hi,note,enabled,ts,updated_ts,created_by) VALUES(?,?,?,?,?,1,?,?,?)
       ON CONFLICT(value) DO UPDATE SET enabled=1,updated_ts=excluded.updated_ts,applied_ts=NULL,note=CASE WHEN excluded.note<>'' THEN excluded.note ELSE note END WHERE enabled=0`);
     db.exec('BEGIN IMMEDIATE');
     try {
-      for (const raw of lines(q.body)) { const t = parseTarget(raw, protect); if (t.error) { bad.push({ raw, error: t.error }); continue; } if (Number(ins.run(t.type, t.value, t.lo, t.hi, note, now, now).changes)) { n++; types.add(t.type); log(`CHẶN: thêm ${t.value}${note ? ` (${note})` : ''}`); } }
+      for (const raw of lines(q.body)) { const t = parseTarget(raw, protect); if (t.error) { bad.push({ raw, error: t.error }); continue; } if (Number(ins.run(t.type, t.value, t.lo, t.hi, note, now, now, q.user.name).changes)) { n++; types.add(t.type); audit(q, `Thêm mục chặn ${t.value}${note ? ` (${note})` : ''}`); } }
       types.forEach(touch); db.exec('COMMIT');
     } catch (e) { db.exec('ROLLBACK'); throw e; }
     if (!n && bad.length) return r.code(400).send({ error: bad.slice(0, 3).map(b => `${b.raw}: ${b.error}`).join('. ') });
@@ -117,12 +117,12 @@ export function blockRoutes(app, db, { cfg, demo, log }) {
     const b = get(q.params.id); if (!b) return r.code(404).send({ error: 'Không còn mục này' });
     const on = q.body?.enabled === undefined ? b.enabled : q.body.enabled ? 1 : 0, note = q.body?.note === undefined ? b.note : String(q.body.note).trim().slice(0, 200);
     db.prepare('UPDATE blocks SET enabled=?,note=? WHERE id=?').run(on, note, b.id);
-    if (on !== b.enabled) { db.prepare('UPDATE blocks SET updated_ts=?,applied_ts=NULL WHERE id=?').run(Date.now(), b.id); touch(b.type); log(`CHẶN: ${on ? 'bật' : 'tạm tắt'} ${b.value}`); }
+    if (on !== b.enabled) { db.prepare('UPDATE blocks SET updated_ts=?,applied_ts=NULL WHERE id=?').run(Date.now(), b.id); touch(b.type); audit(q, `Chặn: ${on ? 'bật' : 'tạm tắt'} ${b.value}`); }
     return { ok: true };
   });
   app.delete('/api/blocks/:id', async (q, r) => {
     const b = get(q.params.id); if (!b) return r.code(404).send({ error: 'Không còn mục này' });
-    db.prepare('DELETE FROM blocks WHERE id=?').run(b.id); touch(b.type); log(`CHẶN: gỡ ${b.value}`); return { ok: true };
+    db.prepare('DELETE FROM blocks WHERE id=?').run(b.id); touch(b.type); audit(q, `Bỏ chặn ${b.value}`); return { ok: true };
   });
   if (enabled) startFeed(db, { host: cfg.syslog.bind, port: bk.port || 5515, allow: cfg.syslog.allowFrom }, log);
 }

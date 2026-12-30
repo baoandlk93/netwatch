@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Alert as Note, App as AntApp, Button, Input, Popconfirm, Segmented, Space, Switch, Table, Tag, Tooltip, Typography } from 'antd';
 import { DeleteOutlined, FileTextOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons';
-import { api, dt, int, relTime, useApi } from '../util.js';
+import { api, dt, int, relTime, useAdmin, useApi } from '../util.js';
 import { Card, Err, PageHead } from '../components.jsx';
 
 const cli = d => {
@@ -89,6 +89,7 @@ function FeedState({ label, f }) {
 
 export default function Blocks({ block, blockVersion, flows }) {
   const { message } = AntApp.useApp();
+  const admin = useAdmin();
   const { data: d, error, loading, refreshing, updatedAt, reload } = useApi(`blocks?v=${blockVersion}`, 15000);
   const [type, setType] = useState('all');
   const [search, setSearch] = useState('');
@@ -121,7 +122,7 @@ export default function Blocks({ block, blockVersion, flows }) {
         updatedAt={updatedAt}
         refreshing={refreshing}
         onRefresh={reload}
-        extra={<Button type="primary" danger icon={<PlusOutlined />} onClick={() => block('')}>Thêm mục chặn</Button>}
+        extra={admin && <Button type="primary" danger icon={<PlusOutlined />} onClick={() => block('')}>Thêm mục chặn</Button>}
       />
       <Err e={error} onRetry={reload} />
       {d?.demo && <Note type="info" showIcon style={{ marginBottom: 12 }} title="Đang xem thử: bạn có thể thêm và gỡ mục chặn, nhưng không có gì bị chặn thật." />}
@@ -145,19 +146,19 @@ export default function Blocks({ block, blockVersion, flows }) {
           pagination={{ pageSize: 50, hideOnSinglePage: true, showSizeChanger: false }}
           locale={{ emptyText: d?.rows.length ? 'Không có mục nào khớp' : 'Chưa chặn địa chỉ nào' }}
           columns={[
-            { title: 'Bật', width: 64, render: (_, r) => <Switch size="small" checked={!!r.enabled} aria-label={`Bật chặn ${r.value}`} onChange={v => run(api('blocks/' + r.id, { method: 'PUT', body: JSON.stringify({ enabled: v }) }), v ? 'Đã bật chặn' : 'Đã tạm tắt')} /> },
+            { title: 'Bật', width: 64, render: (_, r) => <Switch size="small" disabled={!admin} checked={!!r.enabled} aria-label={`Bật chặn ${r.value}`} onChange={v => run(api('blocks/' + r.id, { method: 'PUT', body: JSON.stringify({ enabled: v }) }), v ? 'Đã bật chặn' : 'Đã tạm tắt')} /> },
             { title: 'Địa chỉ', render: (_, r) => <div><span className="mono" style={{ fontWeight: 600 }}>{r.value}</span><div className="mut" style={{ fontSize: 12 }}>{r.type === 'domain' ? 'Trang web và tên miền con' : r.hi > r.lo ? `Dải ${int(r.hi - r.lo + 1)} IP` : 'Một IP'}</div></div> },
             { title: 'Lý do', dataIndex: 'note', render: v => v || <span className="mut">–</span> },
             { title: 'Trạng thái', width: 190, render: (_, r) => state(r) },
             { title: 'Lượt bị chặn 24 giờ', dataIndex: 'denied', width: 130, align: 'right', render: v => <span className="num">{int(v)}</span> },
-            { title: 'Ngày thêm', dataIndex: 'ts', width: 130, render: t => <span className="mono mut">{dt(t)}</span> },
+            { title: 'Ngày thêm', dataIndex: 'ts', width: 130, render: (t, r) => <div><span className="mono mut">{dt(t)}</span>{r.created_by && <div className="mut" style={{ fontSize: 12 }}>{r.created_by}</div>}</div> },
             {
               title: 'Thao tác', width: 170, align: 'right', render: (_, r) => (
                 <Space size={6}>
                   {(r.type === 'domain' || r.hi === r.lo) && <Button size="small" icon={<FileTextOutlined />} onClick={() => flows(r.type === 'ip' ? { ip: r.value } : { domain: r.value })}>Nhật ký</Button>}
-                  <Popconfirm title={`Bỏ chặn ${r.value}?`} okText="Bỏ chặn" cancelText="Hủy" onConfirm={() => run(api('blocks/' + r.id, { method: 'DELETE' }), 'Đã bỏ chặn')}>
+                  {admin && <Popconfirm title={`Bỏ chặn ${r.value}?`} okText="Bỏ chặn" cancelText="Hủy" onConfirm={() => run(api('blocks/' + r.id, { method: 'DELETE' }), 'Đã bỏ chặn')}>
                     <Button size="small" icon={<DeleteOutlined />} aria-label={`Bỏ chặn ${r.value}`} />
-                  </Popconfirm>
+                  </Popconfirm>}
                 </Space>
               )
             }
@@ -165,7 +166,7 @@ export default function Blocks({ block, blockVersion, flows }) {
         />
       </Card>
 
-      {c && (
+      {admin && c && (
         <Card
           className="stack-gap"
           title="Cài đặt trên FortiGate (làm một lần)"

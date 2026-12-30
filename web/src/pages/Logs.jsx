@@ -1,15 +1,23 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { App as AntApp, Badge, Button, DatePicker, Form, Input, InputNumber, Select, Space, Table, Tag } from 'antd';
+import { App as AntApp, Badge, Button, DatePicker, Drawer, Form, Input, InputNumber, Select, Space, Table, Tag, Tooltip } from 'antd';
 import {
   ClearOutlined,
   DownloadOutlined,
   FilterOutlined,
+  QuestionCircleOutlined,
   SearchOutlined,
   StopOutlined
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
-import { api, bytes, DIR, dt, dur, int, qs } from '../util.js';
+import { api, bytes, DIR, dt, dur, int, qs, useAdmin } from '../util.js';
+import { explain, FIELD, FIELDS } from '../glossary.js';
 import { Card, CopyIp, DirBadge, PageHead } from '../components.jsx';
+
+const head = k => (
+  <Tooltip title={<><div>{FIELD[k].what}</div><div style={{ marginTop: 6 }}>{FIELD[k].read}</div></>}>
+    <span tabIndex={0} style={{ cursor: 'help', borderBottom: '1px dotted' }}>{FIELD[k].label}</span>
+  </Tooltip>
+);
 
 function initToForm(init = {}) {
   const out = { ...init };
@@ -33,11 +41,13 @@ function formToQuery(v = {}) {
 
 export default function Logs({ meta, host, init, block }) {
   const { message } = AntApp.useApp();
+  const admin = useAdmin();
   const [form] = Form.useForm();
   const initialForm = useMemo(() => initToForm(init || {}), [init]);
   const [q, setQ] = useState(() => formToQuery(initialForm));
   const [st, setSt] = useState({ rows: [], next: null });
   const [busy, setBusy] = useState(false);
+  const [help, setHelp] = useState(false);
 
   const load = async cursor => {
     setBusy(true);
@@ -71,19 +81,19 @@ export default function Logs({ meta, host, init, block }) {
 
   const columns = useMemo(() => [
     {
-      title: 'Thời gian',
+      title: head('ts'),
       dataIndex: 'ts',
       width: 138,
       render: t => <span className="mono">{dt(t)}</span>
     },
     {
-      title: 'Chiều',
+      title: head('dir'),
       dataIndex: 'dir',
       width: 100,
       render: d => <DirBadge d={d} />
     },
     {
-      title: 'Máy nội bộ',
+      title: head('host'),
       dataIndex: 'host',
       width: 205,
       render: (h, r) => (
@@ -97,7 +107,7 @@ export default function Logs({ meta, host, init, block }) {
       )
     },
     {
-      title: 'Kết nối với',
+      title: head('peer'),
       dataIndex: 'peer',
       width: 235,
       render: (p, r) => (
@@ -113,20 +123,20 @@ export default function Logs({ meta, host, init, block }) {
       )
     },
     {
-      title: 'Cổng',
+      title: head('port'),
       dataIndex: 'dst_port',
       width: 100,
       render: (p, r) => <span className="mono">{p} <span className="mut">{r.proto}</span></span>
     },
     {
-      title: 'Ứng dụng',
+      title: head('app'),
       dataIndex: 'app',
       width: 160,
       ellipsis: true,
       render: app => app ? <span style={{ fontWeight: 500 }}>{app}</span> : <span className="mut">–</span>
     },
     {
-      title: 'Kết quả',
+      title: head('result'),
       dataIndex: 'denied',
       width: 112,
       render: (d, r) => d ? (
@@ -138,26 +148,26 @@ export default function Logs({ meta, host, init, block }) {
       )
     },
     {
-      title: 'Policy',
+      title: head('policy'),
       dataIndex: 'policy',
       width: 82,
       ellipsis: true,
       render: p => <span className="mono mut">{p || '–'}</span>
     },
     {
-      title: 'Vào',
+      title: head('bi'),
       width: 92,
       align: 'right',
       render: (_, r) => <span className="num">{r.dir === 'internal' ? '–' : bytes(r.bi)}</span>
     },
     {
-      title: 'Ra',
+      title: head('bo'),
       width: 92,
       align: 'right',
       render: (_, r) => <span className="num">{r.dir === 'internal' ? '–' : bytes(r.bo)}</span>
     },
     {
-      title: 'Nội bộ',
+      title: head('bl'),
       width: 92,
       align: 'right',
       render: (_, r) => <span className="num">{r.dir === 'internal' ? bytes(r.bl) : '–'}</span>
@@ -168,10 +178,12 @@ export default function Logs({ meta, host, init, block }) {
     <>
       <PageHead
         title="Nhật ký kết nối"
-        desc="Tra cứu chi tiết từng phiên mạng ghi nhận từ FortiGate. Bấm dấu + đầu dòng để xem đầy đủ cổng nguồn, thời lượng và lọc nhanh."
+        desc="Tra cứu chi tiết từng phiên mạng ghi nhận từ FortiGate. Bấm dấu + đầu dòng để đọc diễn giải bằng lời và ý nghĩa từng thông số."
         refreshing={busy}
         onRefresh={() => load()}
         extra={
+          <>
+          <Button icon={<QuestionCircleOutlined />} onClick={() => setHelp(true)}>Giải thích thông số</Button>
           <Button
             icon={<DownloadOutlined />}
             href={'/api/flows.csv?' + qs(q)}
@@ -179,8 +191,22 @@ export default function Logs({ meta, host, init, block }) {
           >
             Xuất CSV (Excel)
           </Button>
+          </>
         }
       />
+
+      <Drawer open={help} onClose={() => setHelp(false)} size={Math.min(720, window.innerWidth)} title="Cách đọc nhật ký kết nối">
+        <p style={{ marginTop: 0 }}>Mỗi dòng là <b>một kết nối</b> giữa hai máy mà tường lửa FortiGate ghi lại. Mở một trang web thường tạo ra hàng chục kết nối, nên số dòng không phải số lần mở trang.</p>
+        <p>Nhật ký cho biết máy nào nối tới đâu, lúc nào, bao nhiêu dữ liệu. Nhật ký <b>không</b> cho biết ai đang ngồi máy và không chứa nội dung trao đổi.</p>
+        <p>Đơn vị dung lượng: 1 KB = 1.024 B, 1 MB = 1.024 KB, 1 GB = 1.024 MB.</p>
+        <Table
+          size="small" rowKey="key" dataSource={FIELDS} pagination={false}
+          columns={[
+            { title: 'Thông số', dataIndex: 'label', width: 130, render: v => <b>{v}</b> },
+            { title: 'Ý nghĩa', render: (_, f) => <><div>{f.what}</div><div className="mut" style={{ marginTop: 4 }}>{f.read}</div></> }
+          ]}
+        />
+      </Drawer>
 
       <div className="filter-card">
         <div className="quick-pills" role="group" aria-label="Lọc nhanh">
@@ -326,33 +352,23 @@ export default function Logs({ meta, host, init, block }) {
           expandable={{
             expandedRowRender: r => (
               <div className="flow-expand">
-                <div className="flow-expand-item">
-                  <span className="k">Nguồn → Đích</span>
-                  <span className="mono">
-                    {r.src_ip}:{r.src_port} → {r.dst_ip}:{r.dst_port}
-                  </span>
-                </div>
-                <div className="flow-expand-item">
-                  <span className="k">Khoa / Phòng</span>
-                  <span>{r.dept || <span className="mut">Chưa gán</span>}</span>
-                </div>
-                <div className="flow-expand-item">
-                  <span className="k">Dịch vụ / Giao thức</span>
-                  <span>{r.service || '–'} ({r.proto})</span>
-                </div>
-                <div className="flow-expand-item">
-                  <span className="k">Thời lượng phiên</span>
-                  <span className="num">{dur(r.duration)}</span>
-                </div>
-                <div className="flow-expand-item">
+                <p className="flow-story">{explain(r)}</p>
+                {FIELDS.map(f => (
+                  <div className="flow-expand-item" key={f.key}>
+                    <span className="k">{f.label}</span>
+                    <span className="v">{f.value(r)}</span>
+                    <span className="k">{f.what}</span>
+                  </div>
+                ))}
+                <div className="flow-expand-item wide">
                   <span className="k">Thao tác nhanh</span>
                   <Space size={6} wrap>
                     <Button size="small" onClick={() => host(r.host)}>Hồ sơ máy</Button>
                     <Button size="small" onClick={() => applyFilter({ ip: r.host })}>Lọc máy này</Button>
                     {r.app && <Button size="small" onClick={() => applyFilter({ app: r.app })}>Lọc {r.app}</Button>}
                     {r.domain && <Button size="small" onClick={() => applyFilter({ domain: r.domain })}>Lọc {r.domain}</Button>}
-                    {r.dir !== 'internal' && <Button size="small" danger onClick={() => block(r.peer)}>Chặn IP {r.peer}</Button>}
-                    {r.domain && <Button size="small" danger onClick={() => block(r.domain)}>Chặn {r.domain}</Button>}
+                    {admin && r.dir !== 'internal' && <Button size="small" danger onClick={() => block(r.peer)}>Chặn IP {r.peer}</Button>}
+                    {admin && r.domain && <Button size="small" danger onClick={() => block(r.domain)}>Chặn {r.domain}</Button>}
                     <CopyIp ip={r.peer} />
                   </Space>
                 </div>

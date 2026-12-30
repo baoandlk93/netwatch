@@ -9,10 +9,11 @@ import {
   StopOutlined,
   UploadOutlined
 } from '@ant-design/icons';
-import { api, bytes, dt, int, relTime, useApi } from '../util.js';
+import { api, bytes, dt, int, relTime, useAdmin, useApi } from '../util.js';
 import { Card, CopyIp, Err, PageHead, StatCard } from '../components.jsx';
 
 export default function Hosts({ range, meta, host }) {
+  const admin = useAdmin();
   const { message } = AntApp.useApp();
   const { data, error, loading, refreshing, updatedAt, reload } = useApi('hosts?range=' + range, 30000);
   const [search, setSearch] = useState('');
@@ -75,7 +76,7 @@ export default function Hosts({ range, meta, host }) {
         updatedAt={updatedAt}
         refreshing={refreshing}
         onRefresh={reload}
-        extra={
+        extra={admin &&
           <Button type="primary" icon={<UploadOutlined />} onClick={() => setOpen(true)}>
             Nhập từ Excel
           </Button>

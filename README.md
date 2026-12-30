@@ -2,7 +2,7 @@
 
 Nhận log từ FortiGate, hiện lưu lượng theo máy, VLAN, ứng dụng và trang web, cảnh báo bất thường, và quản lý danh sách IP/trang web bị chặn.
 
-Chạy trên một máy Windows trong mạng. Giao diện chỉ mở được tại chính máy đó: http://127.0.0.1:3000
+Chạy trên một máy Windows trong mạng. Mặc định giao diện chỉ mở được tại chính máy đó: http://127.0.0.1:3000. Muốn máy khác dùng được, xem mục 7.
 
 Các IP trong tài liệu chỉ là ví dụ: `192.168.10.2` là máy cài NetWatch, `192.168.10.1` là FortiGate. Hãy thay bằng IP của bạn.
 
@@ -127,6 +127,11 @@ end
 
 Cột **Thuộc về** lấy từ danh sách tên miền phổ biến có sẵn trong app. "Chưa rõ" không có nghĩa là trang giả mạo.
 
+### Xem một máy đã vào những trang nào
+Trang **Trang web**, chọn **Theo máy trạm** rồi chọn máy. Bấm dấu + ở một trang web để xem từng khung giờ và tên miền con; bấm vào khung giờ để mở từng kết nối. NetWatch chỉ biết tên miền, không biết đường dẫn, nội dung hay người đang ngồi máy. Trình duyệt và phần mềm tự kết nối cũng nằm trong danh sách.
+
+Trang **Tổng quan** xếp hạng 10 trang web theo dung lượng, số kết nối hoặc số máy. Ý nghĩa từng thông số của nhật ký: nút **Giải thích thông số** ở trang **Nhật ký kết nối**.
+
 ### Chặn IP, dải IP, trang web
 NetWatch không tự chặn. FortiGate lấy danh sách từ `http://192.168.10.2:5515` mỗi phút rồi chặn. Lệnh cài một lần trên FortiGate nằm ở trang **Chặn truy cập**, phần hướng dẫn. NetWatch tắt thì FortiGate vẫn giữ danh sách đã lấy lần cuối.
 
@@ -140,6 +145,24 @@ Mục `blocking` trong `config.json` (không có thì dùng mặc định):
 Dải mạng nội bộ luôn bị từ chối, nên không dùng tính năng này để cắt mạng một máy trong bệnh viện. Chưa hỗ trợ IPv6.
 
 Nâng cấp từ bản cũ: chạy lại `scripts\install.ps1` để mở cổng 5515 cho FortiGate. Dữ liệu và `config.json` được giữ nguyên.
+
+## 7. Tài khoản và truy cập từ máy khác
+Lần đầu mở http://127.0.0.1:3000 **tại máy cài NetWatch**, app yêu cầu tạo tài khoản quản trị. Sau đó tạo thêm tài khoản ở trang **Tài khoản**:
+- **Quản trị**: chặn/bỏ chặn, sửa thông tin máy, xử lý cảnh báo, quản lý tài khoản.
+- **Chỉ xem**: xem mọi trang, không sửa được gì. Lưu ý người này xem được cả lịch sử truy cập web của các máy.
+
+Để mở cho mạng nội bộ, sửa `config.json` rồi chạy lại `scripts\install.ps1`:
+```json
+"web": { "port": 3000, "lan": true, "lanAllow": [] }
+```
+Máy khác vào `https://<IP máy cài NetWatch>:3000`. `lanAllow` để trống thì mọi dải IP nội bộ đều vào được trang đăng nhập; nên bỏ WiFi khách ra bằng cách chỉ khai báo các dải cần dùng, vd. `["192.168.10.0/24"]`. Máy ở VLAN khác cần thêm policy FortiGate tới TCP 3000.
+
+Trình duyệt sẽ cảnh báo vì chứng chỉ do app tự tạo. Để hết cảnh báo, cài `C:\NetWatch\data\https.crt` vào **Trusted Root Certification Authorities** trên máy trạm. Không chia sẻ `https.key`.
+
+Quên mật khẩu quản trị: mở PowerShell bằng quyền Administrator tại `C:\NetWatch` rồi chạy:
+```powershell
+node --no-warnings app\server.cjs --reset-admin admin
+```
 
 ## Cảnh báo (mục `alerts`)
 | Mục | Ý nghĩa |

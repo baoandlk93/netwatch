@@ -9,12 +9,13 @@ import {
   SwapOutlined,
   WarningFilled
 } from '@ant-design/icons';
-import { api, bytes, relTime, useApi } from '../util.js';
+import { api, bytes, relTime, useAdmin, useApi } from '../util.js';
 import { Chart, inOut } from '../charts.jsx';
 import { BarLegend, Bars, Card, CopyIp, Err, StatCard } from '../components.jsx';
 
-export default function HostDrawer({ ip, close, range, flows, onAlertChanged, dark }) {
+export default function HostDrawer({ ip, close, range, flows, sites, onAlertChanged, dark }) {
   const { message } = AntApp.useApp();
+  const admin = useAdmin();
   const { data: d, error, loading, reload } = useApi(ip && `hosts/${encodeURIComponent(ip)}?range=${range}`, 15000);
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
@@ -95,7 +96,7 @@ export default function HostDrawer({ ip, close, range, flows, onAlertChanged, da
       <Err e={error} onRetry={reload} />
 
       <Card title="Thông tin định danh" headingLevel={3} style={{ marginBottom: 12 }}>
-        <Form form={form} onFinish={save} className="drawer-form-grid">
+        <Form form={form} onFinish={save} disabled={!admin} className="drawer-form-grid">
           <div className="drawer-form-field">
             <label htmlFor={`${uid}-name`}>Tên máy</label>
             <Form.Item name="name" noStyle>
@@ -114,11 +115,11 @@ export default function HostDrawer({ ip, close, range, flows, onAlertChanged, da
               <Input id={`${uid}-note`} placeholder="Vị trí, người phụ trách..." />
             </Form.Item>
           </div>
-          <div>
+          {admin && <div>
             <Button type="primary" htmlType="submit" icon={<SaveOutlined />} loading={saving} block>
               Lưu
             </Button>
-          </div>
+          </div>}
         </Form>
       </Card>
 
@@ -148,7 +149,7 @@ export default function HostDrawer({ ip, close, range, flows, onAlertChanged, da
                   showIcon
                   title={`${a.title} · ${relTime(a.last_ts)}`}
                   description={a.detail}
-                  action={
+                  action={admin &&
                     <Button size="small" icon={<CheckOutlined />} onClick={() => ack(a.id)}>
                       Đã xử lý
                     </Button>
@@ -174,7 +175,7 @@ export default function HostDrawer({ ip, close, range, flows, onAlertChanged, da
             </Card>
           </div>
 
-          <Card className="stack-gap" title="Trang web truy cập" sub="Gộp theo tên miền chính" headingLevel={3} extra={<BarLegend />}>
+          <Card className="stack-gap" title="Trang web truy cập" sub="10 trang dùng nhiều nhất, gộp theo tên miền chính" headingLevel={3} extra={<Space size={10}><BarLegend /><Button size="small" onClick={() => sites({ ip })}>Xem chi tiết</Button></Space>}>
             <Bars rows={d.sites} sub={r => r.owner} onClick={r => flows({ ip, domain: r.k })} emptyText="Chưa có log tên miền cho máy này" />
           </Card>
 

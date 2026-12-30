@@ -6,7 +6,7 @@
     "build": "vite build && esbuild server/index.js --bundle --platform=node --target=node22 --format=cjs --outfile=app/server.cjs --log-level=warning",
     "start": "node --no-warnings app/server.cjs",
     "demo": "node --no-warnings app/server.cjs --demo",
-    "test": "node --no-warnings --test test/*.test.js"
+    "test": "node --no-warnings --test --test-force-exit test/*.test.js"
   },
   "license": "MIT",
   "dependencies": {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 
 export const bytes = b => {
   b = Number(b) || 0;
@@ -30,6 +30,12 @@ export const dt = t => {
   if (!t) return '–';
   const d = new Date(t);
   return `${p2(d.getDate())}/${p2(d.getMonth() + 1)} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+};
+
+// Mốc giờ tròn của bảng thống kê tên miền, vd. "30/12, 08:00–09:00"
+export const hourSpan = t => {
+  const d = new Date(t);
+  return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}, ${p2(d.getHours())}:00–${p2((d.getHours() + 1) % 24)}:00`;
 };
 
 export const timeShort = t => {
@@ -66,15 +72,22 @@ export const pct = (part, total) => {
   return (v > 0 && v < 1 ? '<1' : Math.round(v)) + '%';
 };
 
+export const RANGE_MS = { '1h': 36e5, '6h': 216e5, '24h': 864e5, '7d': 6048e5, '30d': 2592e6 };
+
 export const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 export const DIR = { in: 'Vào', out: 'Ra', internal: 'Nội bộ' };
+
+// Người đang đăng nhập. Nút sửa chỉ hiện với quản trị; máy chủ vẫn kiểm tra lại quyền
+export const AuthCtx = createContext(null);
+export const useAdmin = () => useContext(AuthCtx)?.role === 'admin';
 
 export const api = async (u, o) => {
   const r = await fetch('/api/' + u, o && {
     ...o,
     headers: o.body ? { 'Content-Type': 'application/json' } : {}
   });
+  if (r.status === 401 && u !== 'login') location.reload(); // hết phiên: về trang đăng nhập
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;

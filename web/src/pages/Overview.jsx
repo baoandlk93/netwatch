@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Tag } from 'antd';
+import { Button, Segmented, Table, Tag } from 'antd';
 import {
   ApiOutlined,
   ArrowDownOutlined,
@@ -11,14 +11,73 @@ import {
   SwapOutlined,
   WarningFilled
 } from '@ant-design/icons';
-import { bps, bytes, int, pct, useApi, useStream } from '../util.js';
+import { bps, bytes, dt, int, pct, useApi, useStream } from '../util.js';
 import { Chart, inOut } from '../charts.jsx';
 import { BarLegend, Bars, Card, Err, PageHead, PageSkeleton, StatCard } from '../components.jsx';
 
 const STEP_MS = { '1h': 6e4, '6h': 3e5, '24h': 36e5, '7d': 216e5, '30d': 864e5 };
 const RANGE_TEXT = { '1h': '1 giờ qua', '6h': '6 giờ qua', '24h': '24 giờ qua', '7d': '7 ngày qua', '30d': '30 ngày qua' };
 
-export default function Overview({ range, meta, go, host, flows, dark }) {
+const METRIC = {
+  b: { label: 'Dung lượng', of: r => r.b, show: bytes },
+  n: { label: 'Số kết nối', of: r => r.n, show: int },
+  h: { label: 'Số máy', of: r => r.h, show: int }
+};
+
+function TopSites({ range, host, sites }) {
+  const { data: d, error, loading, reload } = useApi('top-sites?range=' + range, 60000);
+  const [m, setM] = useState('b');
+  const M = METRIC[m];
+  const rows = d?.by[m] || [];
+  const mx = Math.max(1, ...rows.map(M.of));
+  return (
+    <Card
+      className="stack-gap"
+      title="Trang web được truy cập nhiều nhất"
+      sub={d && (d.sites
+        ? `Gộp theo tên miền chính, tính từ ${dt(d.from).slice(0, -3)}. Nhận ra tên trang web của ${pct(d.known, d.total)} dung lượng Internet (${bytes(d.known)} / ${bytes(d.total)}).`
+        : 'Cần bật Web Filter hoặc DNS Filter trên FortiGate, xem mục 6 trong README')}
+      extra={
+        <>
+          <Segmented size="small" value={m} onChange={setM} options={Object.entries(METRIC).map(([value, x]) => ({ value, label: x.label }))} aria-label="Xếp hạng theo" />
+          <Button size="small" onClick={() => sites()}>Xem tất cả</Button>
+        </>
+      }
+    >
+      <Err e={error} onRetry={reload} />
+      <Table
+        size="small"
+        rowKey="k"
+        loading={loading && !d}
+        dataSource={rows}
+        pagination={false}
+        scroll={{ x: 860 }}
+        locale={{ emptyText: 'Chưa có log tên miền trong khoảng thời gian này' }}
+        columns={[
+          { title: '#', width: 44, render: (_, r, i) => <span className={`bar-rank${i < 3 ? ' top' : ''}`}>{i + 1}</span> },
+          {
+            title: 'Trang web', dataIndex: 'k', render: (k, r) => (
+              <div><a style={{ fontWeight: 600 }} onClick={() => sites({ q: k })}>{k}</a>{r.owner && <div className="mut" style={{ fontSize: 12 }}>{r.owner}</div>}</div>
+            )
+          },
+          {
+            title: M.label, width: 230, render: (_, r) => (
+              <div>
+                <span className="num" style={{ fontWeight: 600 }}>{M.show(M.of(r))}</span>
+                <div aria-hidden="true" style={{ height: 6, borderRadius: 3, background: 'var(--in)', width: `${Math.max(1, M.of(r) / mx * 100)}%` }} />
+              </div>
+            )
+          },
+          { title: '% dung lượng', width: 115, align: 'right', render: (_, r) => <span className="num" title="Phần trong tổng dung lượng Internet">{pct(r.b, d.total)}</span> },
+          ...Object.entries(METRIC).filter(([k]) => k !== m).map(([k, x]) => ({ title: x.label, key: k, width: 105, align: 'right', render: (_, r) => <span className="num">{x.show(x.of(r))}</span> })),
+          { title: 'Máy dùng nhiều nhất', width: 200, render: (_, r) => r.top && <div><a onClick={() => host(r.top.ip)}>{r.top.name || r.top.ip}</a><div className="mut" style={{ fontSize: 12 }}>{bytes(r.top.b)}</div></div> }
+        ]}
+      />
+    </Card>
+  );
+}
+
+export default function Overview({ range, meta, go, host, flows, sites, dark }) {
   const { data: s, error, loading, refreshing, updatedAt, reload } = useApi('summary?range=' + range, 10000);
   const sn = useApi('snmp?minutes=30', 30000);
   const [live, setLive] = useState({});
@@ -202,6 +261,8 @@ export default function Overview({ range, meta, go, host, flows, dark }) {
               label="Dung lượng vào ra theo thời gian"
             />
           </Card>
+
+          <TopSites range={range} host={host} sites={sites} />
 
           <div className="grid grid-c3 stack-gap">
             <Card

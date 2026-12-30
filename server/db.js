@@ -21,8 +21,12 @@ export function openDb(file, init = false) {
     CREATE INDEX IF NOT EXISTS a_key ON alerts(key,last_ts);
     CREATE TABLE IF NOT EXISTS stat(k TEXT PRIMARY KEY, v);
     CREATE TABLE IF NOT EXISTS dom_hour(ts INT, host TEXT, site TEXT, domain TEXT, bi INT DEFAULT 0, bo INT DEFAULT 0, n INT DEFAULT 0, d INT DEFAULT 0, q INT DEFAULT 0, dq INT DEFAULT 0,
-      PRIMARY KEY(ts,host,site,domain)) WITHOUT ROWID;
+      PRIMARY KEY(ts,host,site,domain)) WITHOUT ROWID; CREATE INDEX IF NOT EXISTS dom_h ON dom_hour(host,ts);
     CREATE TABLE IF NOT EXISTS blocks(id INTEGER PRIMARY KEY, type TEXT, value TEXT UNIQUE, lo INT, hi INT, note TEXT DEFAULT '', enabled INT DEFAULT 1, ts INT, updated_ts INT, applied_ts INT);`);
+    db.exec(`CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, full TEXT DEFAULT '', pass TEXT, role TEXT, enabled INT DEFAULT 1, ts INT);
+    CREATE TABLE IF NOT EXISTS sessions(id TEXT PRIMARY KEY, uid INT, ts INT, last_ts INT, ip TEXT);
+    CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts INT, user TEXT, ip TEXT, action TEXT);`);
+    if (!db.prepare('PRAGMA table_info(blocks)').all().some(c => c.name === 'created_by')) db.exec(`ALTER TABLE blocks ADD COLUMN created_by TEXT DEFAULT ''`);
     // Nâng cấp cơ sở dữ liệu của bản cũ
     const cols = new Set(db.prepare('PRAGMA table_info(flows)').all().map(c => c.name));
     for (const c of ['domain', 'domain_src']) if (!cols.has(c)) db.exec(`ALTER TABLE flows ADD COLUMN ${c} TEXT DEFAULT ''`);

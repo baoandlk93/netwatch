@@ -3,7 +3,7 @@ import dgram from 'node:dgram'; import fs from 'node:fs'; import path from 'node
 import { openDb, tx } from './db.js'; import { loadConfig } from './config.js';
 import { parseKV, makeNormalizer } from './lib.js'; import { makeIngest } from './ingest.js';
 import { startSnmp } from './snmp.js'; import { makeAlerts } from './alerts.js';
-import { makeDomains } from './domains.js';
+import { resetAdmin } from './auth.js'; import { makeDomains } from './domains.js';
 import * as D from './demo.js'; import { startApi } from './api.js';
 
 if (!isMainThread) startApi(workerData); else main();
@@ -19,6 +19,8 @@ function main() {
   const cfg = loadConfig(path.join(root, 'config.json'), demo);
   if (process.argv.includes('--check')) { log('config.json hợp lệ'); return; }
   const dbFile = path.join(dataDir, demo ? 'demo.sqlite' : 'netwatch.sqlite');
+  const ri = process.argv.indexOf('--reset-admin');
+  if (ri > 0) { const name = process.argv[ri + 1] || 'admin'; resetAdmin(openDb(dbFile, true), name).then(pw => { console.log(`Tài khoản quản trị: ${name}\nMật khẩu mới: ${pw}\nHãy đăng nhập rồi đổi mật khẩu.`); process.exit(0); }, die); return; }
   if (demo) {
     for (const s of ['', '-wal', '-shm']) fs.rmSync(dbFile + s, { force: true });
     Object.assign(cfg, { vlans: D.demoVlans, wanInterfaces: [], snmp: { devices: [{ interfaces: [{ label: 'WAN1', role: 'wan' }, { label: 'WAN2', role: 'wan' }] }] },
@@ -65,11 +67,11 @@ function main() {
   const runAlerts = () => { try { flush(); alerts(Date.now(), st.lastLog); } catch (e) { log('Cảnh báo lỗi: ' + e.message); } };
   setInterval(runAlerts, 60_000);
   const r = cfg.retention || {};
-  const rules = [['flows', 'id', r.flowDays ?? 30], ['agg_hour', '', r.aggregateDays ?? 180], ['agg_min', '', 2], ['dom_hour', '', r.flowDays ?? 30], ['snmp', '', r.snmpDays ?? 30], ['alerts', 'id', r.aggregateDays ?? 180]];
+  const rules = [['flows', 'id', r.flowDays ?? 30], ['agg_hour', '', r.aggregateDays ?? 180], ['agg_min', '', 2], ['dom_hour', '', r.flowDays ?? 30], ['snmp', '', r.snmpDays ?? 30], ['alerts', 'id', r.aggregateDays ?? 180], ['audit', 'id', r.aggregateDays ?? 180]];
   const purge = async () => {
     for (const [t, , days] of rules) {
       const cut = Date.now() - days * 864e5;
-      if (t === 'flows' || t === 'alerts') { const q = db.prepare(`DELETE FROM ${t} WHERE id IN(SELECT id FROM ${t} WHERE ${t === 'alerts' ? 'last_ts' : 'ts'}<? LIMIT 5000)`); while (q.run(cut).changes) await new Promise(k => setTimeout(k, 50)); }
+      if (t === 'flows' || t === 'alerts' || t === 'audit') { const q = db.prepare(`DELETE FROM ${t} WHERE id IN(SELECT id FROM ${t} WHERE ${t === 'alerts' ? 'last_ts' : 'ts'}<? LIMIT 5000)`); while (q.run(cut).changes) await new Promise(k => setTimeout(k, 50)); }
       else if (t === 'snmp') db.prepare('DELETE FROM snmp WHERE ts<?').run(cut);
       else for (;;) { const m = db.prepare(`SELECT min(ts) t FROM ${t}`).get().t; if (m === null || m >= cut) break; db.prepare(`DELETE FROM ${t} WHERE ts=?`).run(m); await new Promise(k => setTimeout(k, 10)); }
     }
