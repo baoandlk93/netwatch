@@ -1,0 +1,121 @@
+{
+  "hospital": "Bệnh viện của bạn",
+  "web": {
+    "port": 3000
+  },
+  "syslog": {
+    "bind": "192.168.10.2",
+    "port": 5514,
+    "allowFrom": [
+      "192.168.10.1"
+    ]
+  },
+  "blocking": {
+    "enabled": true,
+    "port": 5515,
+    "protect": []
+  },
+  "wanInterfaces": [
+    "wan1"
+  ],
+  "vlans": [
+    {
+      "name": "Quản trị",
+      "cidr": "192.168.10.0/24"
+    },
+    {
+      "name": "Máy chủ",
+      "cidr": "192.168.20.0/24"
+    },
+    {
+      "name": "Khoa phòng",
+      "cidr": "192.168.30.0/24"
+    },
+    {
+      "name": "Hành chính",
+      "cidr": "192.168.40.0/24"
+    }
+  ],
+  "snmp": {
+    "intervalSeconds": 10,
+    "devices": [
+      {
+        "enabled": false,
+        "name": "FortiGate",
+        "type": "fortigate",
+        "host": "192.168.10.1",
+        "user": "netwatch",
+        "authProtocol": "sha256",
+        "authPassword": "",
+        "privProtocol": "aes",
+        "privPassword": "",
+        "interfaces": []
+      },
+      {
+        "enabled": false,
+        "name": "MikroTik",
+        "type": "mikrotik",
+        "host": "",
+        "user": "netwatch",
+        "authProtocol": "sha",
+        "authPassword": "",
+        "privProtocol": "aes",
+        "privPassword": "",
+        "interfaces": [
+          {
+            "name": "pppoe-out1",
+            "label": "WAN1",
+            "role": "wan"
+          },
+          {
+            "name": "pppoe-out2",
+            "label": "WAN2",
+            "role": "wan"
+          }
+        ]
+      }
+    ]
+  },
+  "retention": {
+    "flowDays": 30,
+    "aggregateDays": 180,
+    "snmpDays": 30
+  },
+  "alerts": {
+    "noLogMinutes": 10,
+    "uploadSpike": {
+      "enabled": true,
+      "minMB": 500,
+      "timesNormal": 3,
+      "ignoreHosts": [
+        "192.168.20.2"
+      ]
+    },
+    "restrictedVlans": [],
+    "sensitivePorts": {
+      "enabled": true,
+      "ports": [
+        22,
+        3389,
+        8080
+      ],
+      "allowedCountries": [
+        "Vietnam"
+      ]
+    },
+    "denyBurst": {
+      "enabled": true,
+      "count": 200
+    },
+    "watches": [
+      {
+        "enabled": false,
+        "name": "Backup máy chủ",
+        "host": "192.168.20.2",
+        "port": 22,
+        "minMB": 1,
+        "maxSilentHours": 26
+      }
+    ]
+  }
+}
