@@ -8,7 +8,7 @@
     "demo": "node --no-warnings app/server.cjs --demo",
     "test": "node --no-warnings --test test/*.test.js"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "dependencies": {
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.10",

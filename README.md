@@ -165,3 +165,6 @@ Log của app: `C:\NetWatch\data\netwatch.log`. Gỡ: `scripts\uninstall.ps1` (t
 
 ## Sửa mã nguồn
 `npm install`, sửa trong `server/` hoặc `web/`, rồi `npm run build` và `npm test`.
+
+## Giấy phép
+[MIT](LICENSE)
